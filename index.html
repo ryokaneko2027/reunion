@@ -67,13 +67,24 @@ label.l{display:block;font-size:12.5px;color:var(--sub);margin:0 4px 4px}
 .burst{position:fixed;left:50%;top:38%;z-index:30;pointer-events:none}
 .burst span{position:absolute;width:8px;height:14px;border-radius:2px;background:hsl(var(--c) 95% 60%);animation:fly 1.4s ease-out forwards}
 @keyframes fly{from{transform:rotate(var(--a)) translateY(0)}to{transform:rotate(var(--a)) translateY(-210px) rotate(540deg);opacity:0}}
+
+.iconbtn{background:var(--fill);border:0;border-radius:50%;width:38px;height:38px;font-size:17px;color:var(--acc);cursor:pointer;flex:none}
+.composer textarea{min-height:76px}
+.postbody{margin-top:12px;white-space:pre-wrap;line-height:1.65}
+.postimg{width:100%;border-radius:14px;margin-top:12px;display:block}
+.postacts{display:flex;gap:18px;margin-top:12px}
+.postacts button{background:none;border:0;font:inherit;font-size:15px;color:var(--sub);cursor:pointer;padding:4px}
+.postacts button.liked{color:#ff375f}
+.replies{margin-top:12px;border-top:1px solid var(--line);padding-top:12px}
+.reply{margin-bottom:12px;align-items:flex-start}
+.reply .av{width:36px;height:36px;font-size:15px}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
 </style>
 </head>
 <body>
 <main id="view"></main>
 <nav class="tabbar" aria-label="メインメニュー">
-  <button data-tab="profile" class="on">プロフィール</button>
+  <button data-tab="memory" class="on">メモリー</button>
   <button data-tab="search">もしかして</button>
   <button data-tab="inbox">受信箱<i id="badge" hidden></i></button>
 </nav>
@@ -96,8 +107,52 @@ const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
 const blurOf = u => u.level === 'best' || u.level === 'me' ? 0 : u.level === 'friend' ? 3 : u.level === 'acq' ? 6 : [16, 10, 5, 0][u.progress || 0];
 const av = (u, lg) => u && u.name
-  ? `<span class="avw ${u.level === 'best' ? 'gold' : ''}"><div class="av ${lg ? 'lg' : ''}" style="--h:${u.hue};filter:blur(${blurOf(u)}px)">${esc(u.name[0])}</div></span>`
+  ? `<span class="avw ${u.level === 'best' ? 'gold' : ''}">${u.avatar_url
+      ? `<img class="av ${lg ? 'lg' : ''}" src="${esc(u.avatar_url)}" alt="" style="object-fit:cover;filter:blur(${u.level === 'best' || u.level === 'me' ? 0 : Math.min(blurOf(u), 6)}px)">`
+      : `<div class="av ${lg ? 'lg' : ''}" style="--h:${u.hue};filter:blur(${blurOf(u)}px)">${esc(u.name[0])}</div>`}</span>`
   : `<span class="avw"><div class="av ${lg ? 'lg' : ''}" style="--h:0;background:var(--fill);color:var(--sub);filter:blur(16px)">？</div></span>`;
+const timeAgo = iso => {
+  const sec = (Date.now() - new Date(iso)) / 1000;
+  if (sec < 60) return '今';
+  if (sec < 3600) return Math.floor(sec / 60) + '分前';
+  if (sec < 86400) return Math.floor(sec / 3600) + '時間前';
+  if (sec < 86400 * 7) return Math.floor(sec / 86400) + '日前';
+  const d = new Date(iso); return `${d.getMonth() + 1}月${d.getDate()}日`;
+};
+/* 画像を縮小してJPEGのdataURLにする */
+function resizeImage(file, maxSize, square) {
+  return new Promise((resolve, reject) => {
+    const img = new Image();
+    img.onload = () => {
+      const c = document.createElement('canvas');
+      if (square) {
+        const side = Math.min(img.width, img.height);
+        c.width = c.height = Math.min(maxSize, side);
+        c.getContext('2d').drawImage(img, (img.width - side) / 2, (img.height - side) / 2, side, side, 0, 0, c.width, c.height);
+      } else {
+        const scale = Math.min(1, maxSize / Math.max(img.width, img.height));
+        c.width = Math.round(img.width * scale); c.height = Math.round(img.height * scale);
+        c.getContext('2d').drawImage(img, 0, 0, c.width, c.height);
+      }
+      URL.revokeObjectURL(img.src);
+      resolve(c.toDataURL('image/jpeg', .85));
+    };
+    img.onerror = reject;
+    img.src = URL.createObjectURL(file);
+  });
+}
+/* アイコン用：鮮明版とモザイク版を作る */
+async function avatarVersions(file) {
+  const clear = await resizeImage(file, 512, true);
+  const img = new Image();
+  await new Promise((res, rej) => { img.onload = res; img.onerror = rej; img.src = clear; });
+  const small = document.createElement('canvas'); small.width = small.height = 16;
+  small.getContext('2d').drawImage(img, 0, 0, 16, 16);
+  const blur = document.createElement('canvas'); blur.width = blur.height = 256;
+  const ctx = blur.getContext('2d'); ctx.imageSmoothingEnabled = false;
+  ctx.drawImage(small, 0, 0, 256, 256);
+  return { clear, blur: blur.toDataURL('image/jpeg', .8) };
+}
 const chip = u => u.level === 'best' ? '<span class="chip best">親友</span>' : u.level ? `<span class="chip">${LV[u.level]}</span>` : '<span class="chip">未認証</span>';
 const bioHtml = (u, style) => u.bio
   ? `<div class="sub sm" style="${style || ''}">${esc(u.bio)}</div>`
@@ -149,7 +204,7 @@ async function api(path, opts = {}, retry = true) {
 }
 
 /* ===== 画面切り替え ===== */
-let tab = 'profile';
+let tab = 'memory';
 function showMain() { document.querySelector('.tabbar').style.display = ''; render(); }
 function showGate(html) {
   document.querySelector('.tabbar').style.display = 'none';
@@ -160,8 +215,8 @@ function render() {
   document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
   const badge = $('#badge');
   badge.hidden = !pendingCount; badge.textContent = pendingCount;
-  $('#view').innerHTML = { profile: viewProfile, search: viewSearch, inbox: viewInbox }[tab]();
-  ({ profile: bindProfile, search: bindSearch, inbox: bindInbox }[tab])();
+  $('#view').innerHTML = { memory: viewMemory, search: viewSearch, inbox: viewInbox }[tab]();
+  ({ memory: bindMemory, search: bindSearch, inbox: bindInbox }[tab])();
   window.scrollTo(0, 0);
 }
 document.querySelector('.tabbar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; render(); } });
@@ -205,6 +260,8 @@ const HUES = [340, 28, 45, 100, 150, 200, 210, 265];
 function viewSetup(p) {
   const v = p || { name: '', kana: '', hometown: '', birth_year: '', school: '', tags: [], bio: '', hue: 210 };
   showGate(`<h1>${p ? 'プロフィール編集' : 'はじめまして'}</h1>
+  ${p ? `<div class="card"><div class="row">${av({ ...p, level: 'me' }, 1)}<div class="grow"><div class="name">アイコン写真</div><div class="sub sm">親友になるまではモザイクで表示されます</div></div>
+  <label class="btn sec" style="cursor:pointer">写真を選ぶ<input id="f_avatar" type="file" accept="image/*" hidden></label></div><div class="err" id="avatarErr"></div></div>` : ''}
   <div class="card form">
     <div class="full"><label class="l">名前</label><input id="f_name" value="${esc(v.name)}" placeholder="例：佐藤 ユウ"></div>
     <div class="full"><label class="l">読み仮名</label><input id="f_kana" value="${esc(v.kana)}" placeholder="例：さとう ゆう"></div>
@@ -218,6 +275,17 @@ function viewSetup(p) {
   <div class="err" id="setupErr"></div>
   <button class="btn block" id="setupGo">保存する</button>
   ${p ? '<button class="link" id="setupBack">戻る</button>' : ''}`);
+  if (p) $('#f_avatar').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    $('#avatarErr').textContent = 'アップロード中…';
+    try {
+      const versions = await avatarVersions(file);
+      const d = await api('/avatar', { method: 'POST', body: versions });
+      me.avatar_url = d.avatar_url;
+      toast('アイコン写真を設定しました');
+      viewSetup(me);
+    } catch { $('#avatarErr').textContent = 'アップロードできませんでした。'; }
+  };
   let hue = v.hue;
   document.querySelectorAll('#f_hues button').forEach(b => b.onclick = () => {
     hue = +b.dataset.h;
@@ -237,26 +305,118 @@ function viewSetup(p) {
         bio: $('#f_bio').value, hue,
       } });
       toast('プロフィールを保存しました');
-      await loadMe(); tab = 'profile'; showMain();
+      await loadMe(); tab = 'memory'; showMain();
     } catch { $('#setupErr').textContent = '保存できませんでした。通信状態を確認してください。'; $('#setupGo').disabled = false; }
   };
 }
 
-/* ===== タブ1：プロフィール ===== */
-function viewProfile() {
+/* ===== タブ1：メモリー（タイムライン） ===== */
+let timeline = null;
+function postHtml(p) {
+  const a = p.author || {};
+  return `<article class="card post" data-post="${p.id}">
+    <div class="row">${av(a)}<div class="grow"><div class="name">${esc(a.name || '')} ${a.level && a.level !== 'best' ? chip(a) : ''}</div>
+    <div class="sub sm">${timeAgo(p.created_at)}</div></div>
+    ${p.mine ? '<button class="iconbtn" data-del aria-label="投稿を削除">🗑</button>' : ''}</div>
+    ${p.body ? `<p class="postbody">${esc(p.body)}</p>` : ''}
+    ${p.image_url ? `<img class="postimg" src="${esc(p.image_url)}" alt="">` : ''}
+    <div class="postacts">
+      <button data-like class="${p.liked ? 'liked' : ''}">♥ <span>${p.like_count || ''}</span></button>
+      <button data-replies>💬 <span>${p.reply_count || ''}</span></button>
+    </div>
+    <div class="replies" hidden></div>
+  </article>`;
+}
+function viewMemory() {
   const fr = friends;
-  return `<h1>プロフィール</h1>
-  <div class="card"><div class="row">${av({ ...me, level: 'me' }, 1)}<div class="grow"><div class="name" style="font-size:20px">${esc(me.name)}</div><div class="sub">${esc(me.bio)}</div></div></div>
+  return `<h1>メモリー</h1>
+  <div class="card"><div class="row">${av({ ...me, level: 'me' }, 1)}<div class="grow"><div class="name" style="font-size:20px">${esc(me.name)}</div><div class="sub">${esc(me.bio)}</div></div>
+  <button class="iconbtn" id="editProfile" aria-label="プロフィールを編集">✎</button></div>
   <dl class="meta"><dt>出身地</dt><dd>${esc(me.hometown)}</dd><dt>生まれ年</dt><dd>${me.birth_year ?? ''}年</dd><dt>学校/部活</dt><dd>${esc(me.school)}</dd></dl>
   <div class="tags">${(me.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div>
   <div class="stats"><div class="card stat"><b>${counts.acq}</b><span class="sub sm">知り合い</span></div><div class="card stat"><b>${counts.friend}</b><span class="sub sm">友達</span></div><div class="card stat best"><b>${counts.best}</b><span class="sub sm">親友</span></div></div>
+  <div class="card composer">
+    <textarea id="postBody" maxlength="280" placeholder="思い出を投稿しよう（つながった人に見えます）"></textarea>
+    <div id="postPreview"></div>
+    <div class="row" style="margin-top:10px">
+      <label class="btn sec" style="cursor:pointer">📷 写真<input id="postPhoto" type="file" accept="image/*" hidden></label>
+      <span class="sub sm grow" id="postCount">0 / 280</span>
+      <button class="btn" id="postGo">投稿する</button>
+    </div>
+    <div class="err" id="postErr"></div>
+  </div>
+  <div id="timeline">${timeline === null ? loadingHtml
+    : timeline.length ? timeline.map(postHtml).join('')
+    : '<div class="empty">まだ投稿がありません。最初の思い出を投稿してみましょう。</div>'}</div>
   <h2>友達</h2>${fr.map(u => `<div class="card row">${av(u)}<div class="grow"><div class="name">${esc(u.name)}</div><div class="sub sm">${esc(u.school)}</div></div>${chip(u)}</div>`).join('') || '<div class="empty">まだ友達がいません。「もしかして」から探してみましょう。</div>'}
-  <button class="link" id="editProfile">プロフィールを編集</button>
   <button class="link" id="logout">ログアウト</button>`;
 }
-function bindProfile() {
+function bindMemory() {
   $('#editProfile').onclick = () => viewSetup(me);
-  $('#logout').onclick = () => { saveSession(null); me = null; viewAuth(); };
+  $('#logout').onclick = () => { saveSession(null); me = null; timeline = null; viewAuth(); };
+  if (timeline === null) {
+    api('/timeline').then(d => { timeline = d.posts; if (tab === 'memory') render(); })
+      .catch(() => { const b = $('#timeline'); if (b) b.innerHTML = errorHtml; });
+  }
+  let photoData = null;
+  $('#postBody').oninput = e => { $('#postCount').textContent = `${e.target.value.length} / 280`; };
+  $('#postPhoto').onchange = async e => {
+    const file = e.target.files[0]; if (!file) return;
+    photoData = await resizeImage(file, 1200, false);
+    $('#postPreview').innerHTML = `<img class="postimg" src="${photoData}" alt="">`;
+  };
+  $('#postGo').onclick = async () => {
+    const body = $('#postBody').value.trim();
+    if (!body && !photoData) { $('#postErr').textContent = '本文か写真を入れてください。'; return; }
+    $('#postGo').disabled = true;
+    try {
+      const d = await api('/posts', { method: 'POST', body: { body, image: photoData } });
+      timeline = [d.post, ...(timeline || [])];
+      toast('投稿しました');
+      render();
+    } catch { $('#postErr').textContent = '投稿できませんでした。'; $('#postGo').disabled = false; }
+  };
+  const tl = $('#timeline');
+  tl.onclick = async e => {
+    const card = e.target.closest('[data-post]'); if (!card) return;
+    const id = card.dataset.post;
+    const post = (timeline || []).find(p => p.id === id);
+    if (e.target.closest('[data-like]')) {
+      try {
+        const d = await api(`/posts/${id}/like`, { method: 'POST', body: {} });
+        if (post) { post.liked = d.liked; post.like_count = d.like_count; }
+        const btn = card.querySelector('[data-like]');
+        btn.classList.toggle('liked', d.liked);
+        btn.querySelector('span').textContent = d.like_count || '';
+      } catch { toast('通信エラーが発生しました'); }
+    } else if (e.target.closest('[data-del]')) {
+      if (!confirm('この投稿を削除しますか？')) return;
+      try {
+        await api(`/posts/${id}`, { method: 'DELETE' });
+        timeline = timeline.filter(p => p.id !== id);
+        render();
+      } catch { toast('削除できませんでした'); }
+    } else if (e.target.closest('[data-replies]')) {
+      const box = card.querySelector('.replies');
+      if (!box.hidden) { box.hidden = true; return; }
+      box.hidden = false;
+      box.innerHTML = loadingHtml;
+      try {
+        const d = await api(`/posts/${id}/replies`);
+        box.innerHTML = d.replies.map(r => `<div class="reply row">${av(r.author)}<div class="grow"><div class="name sm">${esc(r.author?.name || '')} <span class="sub sm">${timeAgo(r.created_at)}</span></div><div>${esc(r.body)}</div></div></div>`).join('')
+          + `<div class="row" style="margin-top:10px"><input data-reply-input maxlength="280" placeholder="返信を書く"><button class="btn" data-reply-go>返信</button></div>`;
+        box.querySelector('[data-reply-go]').onclick = async () => {
+          const input = box.querySelector('[data-reply-input]');
+          const text = input.value.trim(); if (!text) return;
+          try {
+            await api(`/posts/${id}/replies`, { method: 'POST', body: { body: text } });
+            if (post) post.reply_count++;
+            timeline = null; render();
+          } catch { toast('返信できませんでした'); }
+        };
+      } catch { box.innerHTML = errorHtml; }
+    }
+  };
 }
 
 /* ===== タブ2：検索 ===== */
@@ -423,7 +583,7 @@ async function boot() {
     const d = await loadMe();
     if (!d.profile) return viewSetup(null);
     loadInbox().then(() => { if (tab === 'inbox') render(); else render(); }).catch(() => {});
-    tab = 'profile'; showMain();
+    tab = 'memory'; showMain();
   } catch {
     saveSession(null); viewAuth();
   }
