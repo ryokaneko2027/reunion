@@ -4,7 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
 <meta name="color-scheme" content="light dark">
-<title>Reunion</title>
+<title>Friends Shell</title>
 <style>
 :root{--bg:#f2f2f7;--card:rgba(255,255,255,.72);--txt:#1c1c1e;--sub:#6e6e73;--acc:#0a84ff;--line:rgba(60,60,67,.14);--fill:rgba(120,120,128,.12);--gold:#ffd60a;--gold2:#ff9f0a;--ok:#30d158;--r:20px}
 @media(prefers-color-scheme:dark){:root{--bg:#000;--card:rgba(44,44,46,.66);--txt:#f5f5f7;--sub:#98989f;--acc:#0a84ff;--line:rgba(235,235,245,.14);--fill:rgba(120,120,128,.28)}}
@@ -87,6 +87,9 @@ label.l{display:block;font-size:12.5px;color:var(--sub);margin:0 4px 4px}
 .lockedbox{background:var(--fill);border-radius:14px;padding:12px;margin-top:10px}
 .card.flash{outline:2px solid #e0245e;transition:outline .3s}
 </style>
+<link rel="manifest" href="data:application/manifest+json,%7B%22name%22%3A%20%22Friends%20Shell%22%2C%20%22short_name%22%3A%20%22Friends%20Shell%22%2C%20%22display%22%3A%20%22standalone%22%2C%20%22background_color%22%3A%20%22%23f2f2f7%22%2C%20%22theme_color%22%3A%20%22%230a84ff%22%2C%20%22start_url%22%3A%20%22.%22%2C%20%22icons%22%3A%20%5B%5D%7D">
+<meta name="theme-color" content="#0a84ff">
+<meta name="apple-mobile-web-app-capable" content="yes">
 </head>
 <body>
 <main id="view"></main>
@@ -106,13 +109,13 @@ const API = SUPABASE_URL + '/functions/v1/api';
 
 let me = null, counts = { total: 0, full: 0 }, friends = [];
 let letters = [], submissions = [], postAnswers = [], pendingCount = 0, inboxLoaded = false;
-let myQuiz = [{ part: 'avatar', q: '' }, { part: 'bio', q: '' }];
-const PART = { avatar: 'アイコン', bio: '自己紹介' };
+let myQuiz = ['avatar','bio','links','album'].map(part => ({ part, q: '' }));
+const PART = { avatar: 'アイコン', bio: '自己紹介', links: '外部リンク', album: '思い出アルバム' };
 
 /* ===== ユーティリティ ===== */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const blurOf = u => (u.grant ?? 0) >= 60 ? 0 : u.connected ? 6 : 16;
+const blurOf = u => u.avatar_url || (u.grant ?? 0) >= 60 ? 0 : u.connected ? 6 : 16;
 const av = (u, lg) => u && u.name
   ? `<span class="avw ${u.meter === 100 ? 'gold' : ''}">${u.avatar_url
       ? `<img class="av ${lg ? 'lg' : ''}" src="${esc(u.avatar_url)}" alt="" style="object-fit:cover">`
@@ -233,20 +236,25 @@ document.querySelector('.tabbar').addEventListener('click', e => { const b = e.t
 
 /* ===== 認証画面 ===== */
 function viewAuth(mode = 'login') {
-  showGate(`<h1>Reunion</h1>
+  showGate(`<h1>Friends Shell</h1>
   <div class="card">
     <p class="sub" style="margin-bottom:16px">旧友や大切な人と、2人だけの秘密のクイズや思い出レターを通じて再会する場所です。</p>
     <label class="l">メールアドレス</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
     <div style="height:10px"></div>
     <label class="l">パスワード</label><input id="pass" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" placeholder="8文字以上">
     <div class="err" id="authErr"></div>
+    ${mode === 'signup' ? `<label class="sub sm" style="display:flex;gap:8px;align-items:flex-start;margin:12px 0"><input type="checkbox" id="agree" style="width:auto;margin-top:3px"><span><button class="link" id="termsLink" style="width:auto;padding:0;display:inline">利用規約・プライバシーポリシー</button>に同意します</span></label>` : ''}
     <button class="btn block" id="authGo">${mode === 'login' ? 'ログイン' : 'アカウントを作成'}</button>
     <button class="link" id="authSwitch">${mode === 'login' ? '初めての方はこちら（アカウント作成）' : 'すでにアカウントをお持ちの方はこちら'}</button>
+    <button class="link" id="delReqLink">権利侵害などの削除依頼はこちら</button>
   </div>`);
+  if ($('#termsLink')) $('#termsLink').onclick = () => viewTerms(mode);
+  $('#delReqLink').onclick = () => viewDeletionRequest(mode);
   $('#authSwitch').onclick = () => viewAuth(mode === 'login' ? 'signup' : 'login');
   $('#authGo').onclick = async () => {
     const email = $('#email').value.trim(), password = $('#pass').value;
     if (!email || password.length < 8) { $('#authErr').textContent = 'メールアドレスと8文字以上のパスワードを入力してください。'; return; }
+    if (mode === 'signup' && !$('#agree').checked) { $('#authErr').textContent = '利用規約・プライバシーポリシーへの同意が必要です。'; return; }
     $('#authGo').disabled = true;
     try {
       const d = mode === 'login'
@@ -265,6 +273,45 @@ function viewAuth(mode = 'login') {
   };
 }
 
+function viewTerms(mode) {
+  showGate(`<h1 style="font-size:26px">利用規約・プライバシーポリシー</h1>
+  <div class="card sub" style="line-height:1.8">
+  <p>Friends Shellは、記憶のクイズと思い出レターを通じて旧友と再会するためのクローズドSNSです。</p>
+  <p>・電話番号・自宅住所・決済情報は保持しません。連絡先は外部SNSへのリンクのみ登録できます。</p>
+  <p>・他人の個人情報の暴露、なりすまし、権利侵害となる投稿・登録は禁止します。通報を受けたコンテンツは運営が確認し、削除やアカウント停止を行う場合があります。</p>
+  <p>・プロフィールや投稿は、あなたが承認した相手にのみ、設定したシンクロ率の範囲で表示されます。</p>
+  <p>・登録情報は本サービスの提供目的にのみ利用し、第三者へ販売しません。</p>
+  </div>
+  <button class="btn block" id="termsBack">戻る</button>`);
+  $('#termsBack').onclick = () => viewAuth(mode);
+}
+function viewDeletionRequest(mode) {
+  showGate(`<h1 style="font-size:26px">削除依頼</h1>
+  <div class="card">
+    <p class="sub" style="margin-bottom:14px">個人情報の暴露・なりすまし・権利侵害など、削除が必要なコンテンツについて、未ログインでも依頼できます。</p>
+    <label class="l">連絡先メールアドレス</label><input id="drContact" type="email" placeholder="you@example.com">
+    <div style="height:10px"></div>
+    <label class="l">対象と理由</label><textarea id="drDetail" maxlength="1000" placeholder="対象のプロフィール名・投稿内容と、削除が必要な理由"></textarea>
+    <div class="err" id="drErr"></div>
+    <button class="btn block" id="drGo">送信する</button>
+    <button class="link" id="drBack">戻る</button>
+  </div>`);
+  $('#drBack').onclick = () => viewAuth(mode);
+  $('#drGo').onclick = async () => {
+    const contact = $('#drContact').value.trim(), detail = $('#drDetail').value.trim();
+    if (!contact || detail.length < 10) { $('#drErr').textContent = '連絡先と、10文字以上の詳細を入力してください。'; return; }
+    $('#drGo').disabled = true;
+    try {
+      const r = await fetch(API + '/deletion-request', { method: 'POST',
+        headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+        body: JSON.stringify({ contact, detail }) });
+      if (!r.ok) throw new Error();
+      toast('削除依頼を受け付けました');
+      viewAuth(mode);
+    } catch { $('#drErr').textContent = '送信できませんでした。'; $('#drGo').disabled = false; }
+  };
+}
+
 /* ===== プロフィール作成・編集 ===== */
 const HUES = [340, 28, 45, 100, 150, 200, 210, 265];
 function viewSetup(p) {
@@ -279,9 +326,18 @@ function viewSetup(p) {
     <div><label class="l">生まれ年</label><input id="f_birth" inputmode="numeric" value="${esc(v.birth_year ?? '')}" placeholder="1994"></div>
     <div class="full"><label class="l">学校/部活</label><input id="f_school" value="${esc(v.school)}" placeholder="名古屋市立北中学校 / 美術部"></div>
     <div class="full"><label class="l">趣味タグ（,区切り）</label><input id="f_tags" value="${esc((v.tags || []).join(','))}" placeholder="写真,コーヒー,散歩"></div>
-    <div class="full"><label class="l">自己紹介（シンクロ率100%で読めます）</label><textarea id="f_bio" maxlength="500" placeholder="昔の友達と、もう一度ちゃんと話したくて始めました。">${esc(v.bio)}</textarea></div>
+    <div class="full"><label class="l">自己紹介</label><textarea id="f_bio" maxlength="500" placeholder="昔の友達と、もう一度ちゃんと話したくて始めました。">${esc(v.bio)}</textarea></div>
+    <div class="full"><label class="l">外部SNS・連絡先リンク（1行に1つ）</label><textarea id="f_links" maxlength="500" style="min-height:64px" placeholder="Instagram: https://instagram.com/...">${esc(v.links || '')}</textarea></div>
+    <div class="full"><label class="l">パーツの解放シンクロ率</label>
+    ${['avatar','bio','links','album'].map(part => `<div class="row" style="margin-bottom:8px"><span class="grow sub">${PART[part]}</span><select data-thr="${part}" style="font:inherit;background:var(--fill);border:0;border-radius:10px;padding:8px 12px;color:var(--txt)">${[30,60,100].map(n => `<option value="${n}" ${((v.part_thresholds || {})[part] ?? {avatar:60,bio:100,links:100,album:60}[part]) === n ? 'selected' : ''}>${n}%</option>`).join('')}</select></div>`).join('')}
+    </div>
     <div class="full"><label class="l">アイコンの色</label><div class="row" id="f_hues">${HUES.map(h => `<button type="button" data-h="${h}" aria-label="色${h}" style="width:34px;height:34px;border-radius:50%;border:${h === v.hue ? '3px solid var(--acc)' : '0'};background:linear-gradient(135deg,hsl(${h} 80% 66%),hsl(${h + 40} 80% 52%))"></button>`).join('')}</div></div>
   </div>
+  ${p ? `<div class="card"><div class="name">思い出アルバム</div>
+  <div class="sub sm" style="margin-bottom:10px">解放シンクロ率に達した相手だけが見られます（最大12枚）</div>
+  <div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px">${(p.album || []).map(ph => `<div style="position:relative"><img src="${esc(ph.url)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px"><button class="iconbtn" data-album-del="${ph.id}" aria-label="写真を削除" style="position:absolute;top:4px;right:4px;width:28px;height:28px;font-size:13px">✕</button></div>`).join('')}</div>
+  <label class="btn sec block" style="cursor:pointer;text-align:center;margin-top:12px">写真を追加<input id="f_album" type="file" accept="image/*" hidden></label>
+  <div class="err" id="albumErr"></div></div>` : ''}
   <div class="err" id="setupErr"></div>
   <button class="btn block" id="setupGo">保存する</button>
   ${p ? '<button class="link" id="setupBack">戻る</button>' : ''}`);
@@ -296,6 +352,22 @@ function viewSetup(p) {
       viewSetup(me);
     } catch { $('#avatarErr').textContent = 'アップロードできませんでした。'; }
   };
+  if (p) {
+    $('#f_album').onchange = async e => {
+      const file = e.target.files[0]; if (!file) return;
+      $('#albumErr').textContent = 'アップロード中…';
+      try {
+        const image = await resizeImage(file, 1200, false);
+        await api('/album', { method: 'POST', body: { image } });
+        await loadMe(); toast('アルバムに追加しました'); viewSetup(me);
+      } catch (err) { $('#albumErr').textContent = err.data?.error === 'album_full' ? '最大12枚までです。' : 'アップロードできませんでした。'; }
+    };
+    document.querySelectorAll('[data-album-del]').forEach(b => b.onclick = async () => {
+      if (!confirm('この写真を削除しますか？')) return;
+      try { await api('/album/' + b.dataset.albumDel, { method: 'DELETE' }); await loadMe(); viewSetup(me); }
+      catch { toast('削除できませんでした'); }
+    });
+  }
   let hue = v.hue;
   document.querySelectorAll('#f_hues button').forEach(b => b.onclick = () => {
     hue = +b.dataset.h;
@@ -312,7 +384,9 @@ function viewSetup(p) {
         birth_year: $('#f_birth').value ? +$('#f_birth').value : null,
         school: $('#f_school').value,
         tags: $('#f_tags').value.split(',').map(s => s.trim()).filter(Boolean),
-        bio: $('#f_bio').value, hue,
+        bio: $('#f_bio').value, links: $('#f_links').value,
+        part_thresholds: Object.fromEntries([...document.querySelectorAll('[data-thr]')].map(el => [el.dataset.thr, +el.value])),
+        hue,
       } });
       toast('プロフィールを保存しました');
       await loadMe(); tab = 'memory'; showMain();
@@ -327,7 +401,7 @@ function postHtml(p) {
   return `<article class="card post" data-post="${p.id}">
     <div class="row">${av(a)}<div class="grow"><div class="name">${esc(a.name || '')} ${!p.mine ? heart(a) : ''}</div>
     <div class="sub sm">${timeAgo(p.created_at)}</div></div>
-    ${p.mine ? '<button class="iconbtn" data-del aria-label="投稿を削除">🗑</button>' : ''}</div>
+    ${p.mine ? '<button class="iconbtn" data-del aria-label="投稿を削除">🗑</button>' : '<button class="iconbtn" data-report aria-label="投稿を報告">⚑</button>'}</div>
     ${p.quiz && p.mine ? `<div class="sub sm">🔒 クイズ付き投稿「${esc(p.quiz.question)}」${p.quiz.pending_answers ? `・解答待ち ${p.quiz.pending_answers}件（受信箱）` : ''}</div>` : ''}
     ${p.locked ? `<div class="lockedbox"><div class="q" style="margin:8px 0">🔒 ${esc(p.quiz.question)}</div>
       ${p.quiz.my_status === 'pending' ? '<div class="sub sm">解答を送信済みです。承認されると読めます。</div>'
@@ -407,7 +481,12 @@ function bindMemory() {
     const card = e.target.closest('[data-post]'); if (!card) return;
     const id = card.dataset.post;
     const post = (timeline || []).find(p => p.id === id);
-    if (e.target.closest('[data-quiz-go]')) {
+    if (e.target.closest('[data-report]')) {
+      const reason = prompt('報告の理由を入力してください（個人情報の暴露・なりすまし・権利侵害など）');
+      if (reason === null) return;
+      try { await api('/reports', { method: 'POST', body: { target_type: 'post', target_id: id, reason } }); toast('報告を受け付けました'); }
+      catch { toast('送信できませんでした'); }
+    } else if (e.target.closest('[data-quiz-go]')) {
       const input = card.querySelector('[data-quiz-input]');
       const answer = input.value.trim(); if (!answer) return;
       try {
@@ -484,19 +563,23 @@ function bindSearch() {
 const openSheet = h => { $('#sheetBody').innerHTML = h; $('#sheet').hidden = false; };
 const closeSheet = () => { $('#sheet').hidden = true; render(); };
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-let cur = null, curQuestions = [], curSubmitted = false;
+let cur = null, curQuestions = [], curSubmitted = false, curHint = null;
 async function openQuiz(id) {
   openSheet(loadingHtml);
   try {
     const d = await api('/quiz/' + id);
-    cur = d.user; curQuestions = d.questions; curSubmitted = d.submitted;
+    cur = d.user; curQuestions = d.questions; curSubmitted = d.submitted; curHint = d.hint;
     drawQuiz();
   } catch { openSheet(errorHtml + '<button class="link" id="x">閉じる</button>'); $('#x').onclick = closeSheet; }
 }
 function drawQuiz() {
   const u = cur;
   openSheet(`<div class="top"><span class="sub sm">記憶のロック解除</span><button class="link" style="width:auto" id="x">閉じる</button></div>
-  <div class="center">${av(u, 1)}<div class="name" style="font-size:20px">${esc(u.name)}</div>${heart(u)}${bioHtml(u)}</div>
+  <div class="center">${av(u, 1)}<div class="name" style="font-size:20px">${esc(u.name)}</div>${heart(u)}${bioHtml(u)}
+  ${u.links ? `<div class="sub sm" style="white-space:pre-wrap;margin-top:8px">${esc(u.links)}</div>` : ''}
+  ${u.album?.length ? `<div style="display:grid;grid-template-columns:repeat(3,1fr);gap:8px;margin-top:12px">${u.album.map(src => `<img src="${esc(src)}" alt="" style="width:100%;aspect-ratio:1;object-fit:cover;border-radius:12px">`).join('')}</div>` : ''}
+  <button class="link" id="reportUser" style="font-size:12.5px">このプロフィールを報告</button></div>
+  ${curHint ? `<div class="letter">💡 ヒント：${esc(curHint)}</div>` : ''}
   ${curSubmitted ? '<div class="empty">解答を送信済みです。本人が確認して承認すると、モザイクが晴れます。</div>'
   : !curQuestions.length ? `<div class="sub sm center" style="margin-top:16px">${esc(u.name)}さんはまだ問題を設定していません。<br>思い出レターで気持ちを伝えてみましょう。</div>
     <button class="btn block" id="help" style="margin-top:16px">思い出レターを書く</button>`
@@ -505,6 +588,12 @@ function drawQuiz() {
   <div class="err" id="err"></div>
   <button class="btn block" id="go">まとめて送信する</button><button class="link" id="help">問題が分からない・忘れた場合はこちら</button>`}`);
   $('#x').onclick = closeSheet;
+  $('#reportUser').onclick = async () => {
+    const reason = prompt('報告の理由を入力してください（個人情報の暴露・なりすまし・権利侵害など）');
+    if (reason === null) return;
+    try { await api('/reports', { method: 'POST', body: { target_type: 'profile', target_id: u.id, reason } }); toast('報告を受け付けました'); }
+    catch { toast('送信できませんでした'); }
+  };
   if ($('#help')) $('#help').onclick = drawLetter;
   if ($('#go')) $('#go').onclick = async () => {
     const answers = curQuestions.map(q => ({ part: q.part, answer: document.querySelector(`[data-ans="${q.part}"]`).value.trim() }));
@@ -547,7 +636,7 @@ function drawLetter() {
 }
 
 /* ===== タブ3：受信箱＋問題設定 ===== */
-const grantBtns = kind => `<div class="acts"><button class="btn sec" data-kind="${kind}" data-a="skip">知らない</button><button class="btn sec" data-kind="${kind}" data-a="30">30%</button><button class="btn sec" data-kind="${kind}" data-a="60">60%</button><button class="btn best" data-kind="${kind}" data-a="100">100%</button></div>`;
+const grantBtns = kind => `<input data-hint maxlength="200" placeholder="却下する場合の一言ヒント（任意）" style="margin-top:12px"><div class="acts"><button class="btn sec" data-kind="${kind}" data-a="skip">知らない</button><button class="btn sec" data-kind="${kind}" data-a="30">30%</button><button class="btn sec" data-kind="${kind}" data-a="60">60%</button><button class="btn best" data-kind="${kind}" data-a="100">100%</button></div>`;
 const senderHead = (u, status) => `<div class="row">${av(u)}<div class="grow">${u
   ? `<div class="name">${esc(u.name)}</div>`
   : '<div class="name blur" style="filter:blur(8px)">・・・・</div>'}
@@ -578,8 +667,9 @@ function bindInbox() {
     const id = b.closest('[data-id]').dataset.id, a = b.dataset.a, kind = b.dataset.kind;
     document.querySelectorAll('[data-a]').forEach(x => x.disabled = true);
     try {
+      const hint = b.closest('[data-id]').querySelector('[data-hint]')?.value.trim();
       const body = kind === 'post-answers' ? { action: a }
-        : a === 'skip' ? { action: 'skip' } : { grant: +a };
+        : a === 'skip' ? { action: 'skip', hint } : { grant: +a };
       await api(`/${kind}/${id}/respond`, { method: 'POST', body });
       if (a === 'skip' || a === 'reject') toast('見送りました');
       else { if (a === '100' || a === 'approve') celebrate(); toast('承認しました'); }
@@ -614,7 +704,7 @@ async function loadInbox() {
 }
 async function boot() {
   if (!session) return viewAuth();
-  showGate(`<h1>Reunion</h1>${loadingHtml}`);
+  showGate(`<h1>Friends Shell</h1>${loadingHtml}`);
   try {
     const d = await loadMe();
     if (!d.profile) return viewSetup(null);
