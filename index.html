@@ -1,0 +1,434 @@
+<!DOCTYPE html>
+<html lang="ja">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<meta name="color-scheme" content="light dark">
+<title>Reunion</title>
+<style>
+:root{--bg:#f2f2f7;--card:rgba(255,255,255,.72);--txt:#1c1c1e;--sub:#6e6e73;--acc:#0a84ff;--line:rgba(60,60,67,.14);--fill:rgba(120,120,128,.12);--gold:#ffd60a;--gold2:#ff9f0a;--ok:#30d158;--r:20px}
+@media(prefers-color-scheme:dark){:root{--bg:#000;--card:rgba(44,44,46,.66);--txt:#f5f5f7;--sub:#98989f;--acc:#0a84ff;--line:rgba(235,235,245,.14);--fill:rgba(120,120,128,.28)}}
+*{box-sizing:border-box;margin:0}
+body{font:16px/1.5 -apple-system,BlinkMacSystemFont,"SF Pro Text","Hiragino Sans","Noto Sans JP",sans-serif;background:var(--bg);color:var(--txt);-webkit-font-smoothing:antialiased}
+body::before{content:"";position:fixed;inset:0;z-index:-1;background:radial-gradient(60% 40% at 15% 0,rgba(10,132,255,.16),transparent),radial-gradient(50% 40% at 100% 20%,rgba(191,90,242,.13),transparent)}
+main{max-width:560px;margin:0 auto;padding:max(20px,env(safe-area-inset-top)) 16px 120px}
+h1{font-size:34px;font-weight:700;letter-spacing:-.02em;margin:12px 4px 16px}
+h2{font-size:13px;font-weight:600;color:var(--sub);margin:24px 8px 8px}
+.card{background:var(--card);backdrop-filter:blur(24px) saturate(180%);-webkit-backdrop-filter:blur(24px) saturate(180%);border:1px solid var(--line);border-radius:var(--r);padding:16px;margin-bottom:12px}
+.card.tap{cursor:pointer;transition:transform .15s}.card.tap:active{transform:scale(.98)}
+.row{display:flex;gap:14px;align-items:center}.grow{flex:1;min-width:0}
+.name{font-weight:600}.sub{color:var(--sub);font-size:14px}.sm{font-size:13px}
+.tags{display:flex;flex-wrap:wrap;gap:6px;margin-top:8px}
+.tag,.chip{background:var(--fill);border-radius:99px;padding:2px 10px;font-size:12.5px;color:var(--sub)}
+.chip.best{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#4a3000;font-weight:600}
+.avw{position:relative;flex:none;border-radius:50%;display:inline-flex}
+.av{width:52px;height:52px;border-radius:50%;display:grid;place-items:center;font-weight:700;font-size:22px;color:#fff;background:linear-gradient(135deg,hsl(var(--h) 80% 66%),hsl(calc(var(--h) + 40) 80% 52%));transition:filter .9s ease}
+.av.lg{width:84px;height:84px;font-size:34px}
+.avw.gold{animation:glow 2.4s ease-in-out infinite;box-shadow:0 0 0 2.5px var(--gold)}
+.avw.gold::after{content:"✦";position:absolute;right:-4px;top:-6px;font-size:16px;color:var(--gold);text-shadow:0 0 8px var(--gold2);animation:twinkle 1.8s infinite}
+@keyframes glow{50%{box-shadow:0 0 0 2.5px var(--gold),0 0 22px 6px rgba(255,200,10,.65)}}
+@keyframes twinkle{50%{transform:scale(1.35) rotate(20deg);opacity:.6}}
+.stats{display:grid;grid-template-columns:repeat(3,1fr);gap:10px}
+.stat{text-align:center;padding:14px 6px;margin:0}.stat b{display:block;font-size:30px;line-height:1.1;letter-spacing:-.02em}
+.stat.best b{background:linear-gradient(135deg,var(--gold),var(--gold2));-webkit-background-clip:text;background-clip:text;color:transparent}
+.blur{transition:filter .9s ease}
+.meta{display:grid;grid-template-columns:auto 1fr;gap:4px 14px;margin-top:12px;font-size:14px}.meta dt{color:var(--sub)}.meta dd{margin:0}
+input,textarea{width:100%;font:inherit;color:var(--txt);background:var(--fill);border:0;border-radius:12px;padding:11px 14px;outline:none}
+input:focus-visible,textarea:focus-visible,button:focus-visible{outline:2px solid var(--acc);outline-offset:2px}
+textarea{min-height:120px;resize:vertical}
+.form{display:grid;grid-template-columns:1fr 1fr;gap:10px}.form .full{grid-column:1/-1}
+label.l{display:block;font-size:12.5px;color:var(--sub);margin:0 4px 4px}
+.btn{font:inherit;font-weight:600;border:0;border-radius:14px;padding:12px 18px;background:var(--acc);color:#fff;cursor:pointer;transition:opacity .15s,transform .15s}.btn:active{transform:scale(.97)}
+.btn.sec{background:var(--fill);color:var(--acc)}.btn.block{width:100%}.btn[disabled]{opacity:.4}
+.btn.best{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#4a3000}
+.link{background:none;border:0;color:var(--acc);font:inherit;font-size:14px;cursor:pointer;padding:8px;width:100%}
+.acts{display:flex;gap:8px;flex-wrap:wrap;margin-top:12px}.acts .btn{flex:1;padding:10px 8px;font-size:14px}
+.empty{text-align:center;color:var(--sub);padding:28px 8px;font-size:14px}
+.tabbar{position:fixed;left:50%;transform:translateX(-50%);bottom:max(12px,env(safe-area-inset-bottom));width:min(420px,calc(100% - 24px));display:flex;padding:5px;border-radius:26px;background:var(--card);backdrop-filter:blur(30px) saturate(180%);-webkit-backdrop-filter:blur(30px) saturate(180%);border:1px solid var(--line);box-shadow:0 10px 30px rgba(0,0,0,.14)}
+.tabbar button{flex:1;position:relative;font:inherit;font-size:14px;font-weight:600;color:var(--sub);background:none;border:0;border-radius:21px;padding:11px 4px;cursor:pointer}
+.tabbar button.on{background:var(--fill);color:var(--acc)}
+.tabbar i{position:absolute;top:6px;right:10%;min-width:18px;height:18px;border-radius:9px;background:#ff453a;color:#fff;font:700 11px/18px sans-serif;text-align:center;font-style:normal}
+.sheet-wrap{position:fixed;inset:0;z-index:20;background:rgba(0,0,0,.35);backdrop-filter:blur(6px);-webkit-backdrop-filter:blur(6px);display:flex;align-items:flex-end;justify-content:center;animation:fade .25s}
+.sheet-wrap[hidden]{display:none}
+.sheet{width:min(560px,100%);max-height:92vh;overflow:auto;background:var(--bg);border-radius:28px 28px 0 0;padding:20px 20px max(24px,env(safe-area-inset-bottom));animation:up .35s cubic-bezier(.2,.9,.3,1)}
+@keyframes up{from{transform:translateY(100%)}}@keyframes fade{from{opacity:0}}
+.sheet .top{display:flex;justify-content:space-between;align-items:center;margin-bottom:8px}
+.center{text-align:center}.center .avw{margin:8px 0}
+.pips{display:flex;justify-content:center;gap:12px;margin:14px 0}
+.pip{width:46px;height:46px;border-radius:50%;display:grid;place-items:center;font-size:20px;background:var(--fill);filter:grayscale(1);opacity:.6;transition:all .3s}
+.pip.on{filter:none;opacity:1;background:rgba(48,209,88,.2)}.pip.new{animation:pop .6s}
+@keyframes pop{30%{transform:scale(1.4) rotate(-14deg)}60%{transform:scale(.9) rotate(8deg)}}
+.q{font-size:18px;font-weight:600;margin:14px 0 12px;line-height:1.45}
+.shake{animation:shake .4s}@keyframes shake{25%{transform:translateX(-8px)}75%{transform:translateX(8px)}}
+.err{color:#ff453a;font-size:13px;min-height:20px;margin:6px 4px}
+.letter{background:var(--fill);border-radius:14px;padding:14px;margin-top:10px;font-size:15px;line-height:1.7}
+.toast{position:fixed;left:50%;top:max(16px,env(safe-area-inset-top));transform:translate(-50%,-90px);z-index:40;background:var(--card);backdrop-filter:blur(24px);-webkit-backdrop-filter:blur(24px);border:1px solid var(--line);border-radius:99px;padding:10px 20px;font-size:14px;font-weight:600;transition:transform .35s;box-shadow:0 8px 24px rgba(0,0,0,.18)}
+.toast.show{transform:translate(-50%,0)}
+.burst{position:fixed;left:50%;top:38%;z-index:30;pointer-events:none}
+.burst span{position:absolute;width:8px;height:14px;border-radius:2px;background:hsl(var(--c) 95% 60%);animation:fly 1.4s ease-out forwards}
+@keyframes fly{from{transform:rotate(var(--a)) translateY(0)}to{transform:rotate(var(--a)) translateY(-210px) rotate(540deg);opacity:0}}
+@media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+</style>
+</head>
+<body>
+<main id="view"></main>
+<nav class="tabbar" aria-label="メインメニュー">
+  <button data-tab="profile" class="on">プロフィール</button>
+  <button data-tab="search">もしかして</button>
+  <button data-tab="inbox">受信箱<i id="badge" hidden></i></button>
+</nav>
+<div id="sheet" class="sheet-wrap" hidden><div class="sheet" id="sheetBody"></div></div>
+<div id="toast" class="toast" role="status"></div>
+<script>
+'use strict';
+/* ===== 設定（Supabaseプロジェクト作成後に差し替え） ===== */
+const SUPABASE_URL = 'https://pjvzlclbnofemsnjpvqe.supabase.co';
+const SUPABASE_ANON_KEY = 'eyJhbGciOiJIUzI1NiIsInR5cCI6IkpXVCJ9.eyJpc3MiOiJzdXBhYmFzZSIsInJlZiI6InBqdnpsY2xibm9mZW1zbmpwdnFlIiwicm9sZSI6ImFub24iLCJpYXQiOjE3OTY1NTU1NDAsImV4cCI6MjExMjEzMTU0MH0._oQ5sLQ3G9QW5VvR0qK-3P8oM5W7zD2cC8lP6dY5jRk';
+const API = SUPABASE_URL + '/functions/v1/api';
+
+const LV = { acq: '知り合い', friend: '友達', best: '親友' };
+let me = null, counts = { acq: 0, friend: 0, best: 0 }, friends = [];
+let letters = [], pendingCount = 0, inboxLoaded = false;
+let myQuiz = [{ q: '', a: '' }, { q: '', a: '' }, { q: '', a: '' }];
+
+/* ===== ユーティリティ ===== */
+const $ = s => document.querySelector(s);
+const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
+const blurOf = u => u.level === 'best' || u.level === 'me' ? 0 : u.level === 'friend' ? 3 : u.level === 'acq' ? 6 : [16, 10, 5, 0][u.progress || 0];
+const av = (u, lg) => u && u.name
+  ? `<span class="avw ${u.level === 'best' ? 'gold' : ''}"><div class="av ${lg ? 'lg' : ''}" style="--h:${u.hue};filter:blur(${blurOf(u)}px)">${esc(u.name[0])}</div></span>`
+  : `<span class="avw"><div class="av ${lg ? 'lg' : ''}" style="--h:0;background:var(--fill);color:var(--sub);filter:blur(16px)">？</div></span>`;
+const chip = u => u.level === 'best' ? '<span class="chip best">親友</span>' : u.level ? `<span class="chip">${LV[u.level]}</span>` : '<span class="chip">未認証</span>';
+const bioHtml = (u, style) => u.bio
+  ? `<div class="sub sm" style="${style || ''}">${esc(u.bio)}</div>`
+  : `<div class="sub sm blur" style="${style || ''}filter:blur(${Math.max(blurOf(u) * .5, 3)}px)">・・・・・・・・・・・・・・・・・・・・・・</div>`;
+let tm; function toast(t) { const e = $('#toast'); e.textContent = t; e.classList.add('show'); clearTimeout(tm); tm = setTimeout(() => e.classList.remove('show'), 2200); }
+function celebrate() {
+  const b = document.createElement('div'); b.className = 'burst';
+  b.innerHTML = Array.from({ length: 28 }, (_, i) => `<span style="--a:${i * 13 - 180}deg;--c:${(i * 37) % 360};animation-delay:${(i % 5) * 40}ms"></span>`).join('');
+  document.body.append(b); setTimeout(() => b.remove(), 1800);
+}
+const loadingHtml = '<div class="empty">読み込み中…</div>';
+const errorHtml = '<div class="empty">通信エラーが発生しました。<br><button class="link" onclick="location.reload()">再読み込み</button></div>';
+
+/* ===== 認証・API ===== */
+let session = null;
+try { session = JSON.parse(localStorage.getItem('reunion_session') || 'null'); } catch {}
+const saveSession = s => { session = s; s ? localStorage.setItem('reunion_session', JSON.stringify(s)) : localStorage.removeItem('reunion_session'); };
+async function authReq(path, payload) {
+  const r = await fetch(SUPABASE_URL + '/auth/v1/' + path, {
+    method: 'POST',
+    headers: { apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json' },
+    body: JSON.stringify(payload),
+  });
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) throw new Error(d.error_description || d.msg || 'auth_error');
+  return d;
+}
+async function refreshSession() {
+  if (!session?.refresh_token) return false;
+  try {
+    const d = await authReq('token?grant_type=refresh_token', { refresh_token: session.refresh_token });
+    saveSession({ access_token: d.access_token, refresh_token: d.refresh_token });
+    return true;
+  } catch { saveSession(null); return false; }
+}
+async function api(path, opts = {}, retry = true) {
+  const r = await fetch(API + path, {
+    method: opts.method || 'GET',
+    headers: {
+      apikey: SUPABASE_ANON_KEY, 'Content-Type': 'application/json',
+      Authorization: 'Bearer ' + (session?.access_token || ''),
+    },
+    body: opts.body ? JSON.stringify(opts.body) : undefined,
+  });
+  if (r.status === 401 && retry && await refreshSession()) return api(path, opts, false);
+  const d = await r.json().catch(() => ({}));
+  if (!r.ok) { const e = new Error(d.error || 'api_error'); e.data = d; e.status = r.status; throw e; }
+  return d;
+}
+
+/* ===== 画面切り替え ===== */
+let tab = 'profile';
+function showMain() { document.querySelector('.tabbar').style.display = ''; render(); }
+function showGate(html) {
+  document.querySelector('.tabbar').style.display = 'none';
+  $('#view').innerHTML = html;
+  window.scrollTo(0, 0);
+}
+function render() {
+  document.querySelectorAll('.tabbar button').forEach(b => b.classList.toggle('on', b.dataset.tab === tab));
+  const badge = $('#badge');
+  badge.hidden = !pendingCount; badge.textContent = pendingCount;
+  $('#view').innerHTML = { profile: viewProfile, search: viewSearch, inbox: viewInbox }[tab]();
+  ({ profile: bindProfile, search: bindSearch, inbox: bindInbox }[tab])();
+  window.scrollTo(0, 0);
+}
+document.querySelector('.tabbar').addEventListener('click', e => { const b = e.target.closest('button'); if (b) { tab = b.dataset.tab; render(); } });
+
+/* ===== 認証画面 ===== */
+function viewAuth(mode = 'login') {
+  showGate(`<h1>Reunion</h1>
+  <div class="card">
+    <p class="sub" style="margin-bottom:16px">旧友や大切な人と、2人だけの秘密のクイズや思い出レターを通じて再会する場所です。</p>
+    <label class="l">メールアドレス</label><input id="email" type="email" autocomplete="email" placeholder="you@example.com">
+    <div style="height:10px"></div>
+    <label class="l">パスワード</label><input id="pass" type="password" autocomplete="${mode === 'login' ? 'current-password' : 'new-password'}" placeholder="8文字以上">
+    <div class="err" id="authErr"></div>
+    <button class="btn block" id="authGo">${mode === 'login' ? 'ログイン' : 'アカウントを作成'}</button>
+    <button class="link" id="authSwitch">${mode === 'login' ? '初めての方はこちら（アカウント作成）' : 'すでにアカウントをお持ちの方はこちら'}</button>
+  </div>`);
+  $('#authSwitch').onclick = () => viewAuth(mode === 'login' ? 'signup' : 'login');
+  $('#authGo').onclick = async () => {
+    const email = $('#email').value.trim(), password = $('#pass').value;
+    if (!email || password.length < 8) { $('#authErr').textContent = 'メールアドレスと8文字以上のパスワードを入力してください。'; return; }
+    $('#authGo').disabled = true;
+    try {
+      const d = mode === 'login'
+        ? await authReq('token?grant_type=password', { email, password })
+        : await authReq('signup', { email, password });
+      if (!d.access_token) { // メール確認が有効な場合
+        $('#authErr').textContent = '確認メールを送信しました。メール内のリンクを開いてからログインしてください。';
+        $('#authGo').disabled = false; return;
+      }
+      saveSession({ access_token: d.access_token, refresh_token: d.refresh_token });
+      await boot();
+    } catch {
+      $('#authErr').textContent = mode === 'login' ? 'ログインできませんでした。入力内容を確認してください。' : '作成できませんでした。別のメールアドレスをお試しください。';
+      $('#authGo').disabled = false;
+    }
+  };
+}
+
+/* ===== プロフィール作成・編集 ===== */
+const HUES = [340, 28, 45, 100, 150, 200, 210, 265];
+function viewSetup(p) {
+  const v = p || { name: '', kana: '', hometown: '', birth_year: '', school: '', tags: [], bio: '', hue: 210 };
+  showGate(`<h1>${p ? 'プロフィール編集' : 'はじめまして'}</h1>
+  <div class="card form">
+    <div class="full"><label class="l">名前</label><input id="f_name" value="${esc(v.name)}" placeholder="例：佐藤 ユウ"></div>
+    <div class="full"><label class="l">読み仮名</label><input id="f_kana" value="${esc(v.kana)}" placeholder="例：さとう ゆう"></div>
+    <div><label class="l">出身地</label><input id="f_home" value="${esc(v.hometown)}" placeholder="愛知県"></div>
+    <div><label class="l">生まれ年</label><input id="f_birth" inputmode="numeric" value="${esc(v.birth_year ?? '')}" placeholder="1994"></div>
+    <div class="full"><label class="l">学校/部活</label><input id="f_school" value="${esc(v.school)}" placeholder="名古屋市立北中学校 / 美術部"></div>
+    <div class="full"><label class="l">趣味タグ（,区切り）</label><input id="f_tags" value="${esc((v.tags || []).join(','))}" placeholder="写真,コーヒー,散歩"></div>
+    <div class="full"><label class="l">自己紹介（親友になると読めます）</label><textarea id="f_bio" maxlength="500" placeholder="昔の友達と、もう一度ちゃんと話したくて始めました。">${esc(v.bio)}</textarea></div>
+    <div class="full"><label class="l">アイコンの色</label><div class="row" id="f_hues">${HUES.map(h => `<button type="button" data-h="${h}" aria-label="色${h}" style="width:34px;height:34px;border-radius:50%;border:${h === v.hue ? '3px solid var(--acc)' : '0'};background:linear-gradient(135deg,hsl(${h} 80% 66%),hsl(${h + 40} 80% 52%))"></button>`).join('')}</div></div>
+  </div>
+  <div class="err" id="setupErr"></div>
+  <button class="btn block" id="setupGo">保存する</button>
+  ${p ? '<button class="link" id="setupBack">戻る</button>' : ''}`);
+  let hue = v.hue;
+  document.querySelectorAll('#f_hues button').forEach(b => b.onclick = () => {
+    hue = +b.dataset.h;
+    document.querySelectorAll('#f_hues button').forEach(x => x.style.border = x === b ? '3px solid var(--acc)' : '0');
+  });
+  if (p) $('#setupBack').onclick = showMain;
+  $('#setupGo').onclick = async () => {
+    const name = $('#f_name').value.trim();
+    if (!name) { $('#setupErr').textContent = '名前を入力してください。'; return; }
+    $('#setupGo').disabled = true;
+    try {
+      await api('/profile', { method: 'POST', body: {
+        name, kana: $('#f_kana').value, hometown: $('#f_home').value,
+        birth_year: $('#f_birth').value ? +$('#f_birth').value : null,
+        school: $('#f_school').value,
+        tags: $('#f_tags').value.split(',').map(s => s.trim()).filter(Boolean),
+        bio: $('#f_bio').value, hue,
+      } });
+      toast('プロフィールを保存しました');
+      await loadMe(); tab = 'profile'; showMain();
+    } catch { $('#setupErr').textContent = '保存できませんでした。通信状態を確認してください。'; $('#setupGo').disabled = false; }
+  };
+}
+
+/* ===== タブ1：プロフィール ===== */
+function viewProfile() {
+  const fr = friends;
+  return `<h1>プロフィール</h1>
+  <div class="card"><div class="row">${av({ ...me, level: 'me' }, 1)}<div class="grow"><div class="name" style="font-size:20px">${esc(me.name)}</div><div class="sub">${esc(me.bio)}</div></div></div>
+  <dl class="meta"><dt>出身地</dt><dd>${esc(me.hometown)}</dd><dt>生まれ年</dt><dd>${me.birth_year ?? ''}年</dd><dt>学校/部活</dt><dd>${esc(me.school)}</dd></dl>
+  <div class="tags">${(me.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div>
+  <div class="stats"><div class="card stat"><b>${counts.acq}</b><span class="sub sm">知り合い</span></div><div class="card stat"><b>${counts.friend}</b><span class="sub sm">友達</span></div><div class="card stat best"><b>${counts.best}</b><span class="sub sm">親友</span></div></div>
+  <h2>友達</h2>${fr.map(u => `<div class="card row">${av(u)}<div class="grow"><div class="name">${esc(u.name)}</div><div class="sub sm">${esc(u.school)}</div></div>${chip(u)}</div>`).join('') || '<div class="empty">まだ友達がいません。「もしかして」から探してみましょう。</div>'}
+  <button class="link" id="editProfile">プロフィールを編集</button>
+  <button class="link" id="logout">ログアウト</button>`;
+}
+function bindProfile() {
+  $('#editProfile').onclick = () => viewSetup(me);
+  $('#logout').onclick = () => { saveSession(null); me = null; viewAuth(); };
+}
+
+/* ===== タブ2：検索 ===== */
+const sf = { name: '', hometown: '', birth: '', school: '', hobby: '' };
+function viewSearch() {
+  const f = (k, l, ph, full) => `<div class="${full ? 'full' : ''}"><label class="l">${l}</label><input data-k="${k}" value="${esc(sf[k])}" placeholder="${ph}"></div>`;
+  return `<h1>もしかして</h1><div class="card form">${f('name', '名前（うろ覚えでも可）', '例：こばやし / 小林', 1)}${f('hometown', '出身地', '愛知')}${f('birth', '生まれ年', '1994')}${f('school', '出身校・部活', '北中学校')}${f('hobby', '趣味', '写真')}</div><div id="results"></div>`;
+}
+function bindSearch() {
+  let timer, seq = 0;
+  const run = async () => {
+    const has = Object.values(sf).some(v => v.trim());
+    const box = $('#results');
+    if (!has) { box.innerHTML = '<div class="empty">条件を入力すると、候補が表示されます。<br>生まれ年は前後1年まで一致とみなします。</div>'; return; }
+    box.innerHTML = loadingHtml;
+    const my = ++seq;
+    try {
+      const { results } = await api('/search', { method: 'POST', body: sf });
+      if (my !== seq || !document.body.contains(box)) return;
+      box.innerHTML = !results.length ? '<div class="empty">該当するユーザーが見つかりません。条件を減らして再検索してください。</div>'
+        : `<h2>もしかして…</h2>${results.map(u => `<div class="card tap" data-id="${u.id}"><div class="row">${av(u)}<div class="grow"><div class="name">${esc(u.name)}</div><div class="sub sm">${esc(u.hometown)}・${u.birth_year ?? ''}年・${esc(u.school)}</div></div>${chip(u)}</div>
+        ${bioHtml(u, 'margin-top:12px;')}<div class="tags">${(u.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div>`).join('')}`;
+      document.querySelectorAll('#results .card').forEach(c => c.onclick = () => openQuiz(c.dataset.id));
+    } catch { if (my === seq && document.body.contains(box)) box.innerHTML = errorHtml; }
+  };
+  document.querySelectorAll('.form input').forEach(i => i.oninput = () => { sf[i.dataset.k] = i.value; clearTimeout(timer); timer = setTimeout(run, 300); });
+  run();
+}
+
+/* ===== シート（クイズ／レター） ===== */
+const openSheet = h => { $('#sheetBody').innerHTML = h; $('#sheet').hidden = false; };
+const closeSheet = () => { $('#sheet').hidden = true; render(); };
+$('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
+let cur = null, curQuestion = null, curQuizSet = true, justUnlocked = -1;
+async function openQuiz(id) {
+  justUnlocked = -1;
+  openSheet(loadingHtml);
+  try {
+    const d = await api('/quiz/' + id);
+    cur = d.user; curQuestion = d.question; curQuizSet = d.quiz_set;
+    if (cur.level === 'best') { closeSheet(); return toast('すでに親友です'); }
+    drawQuiz();
+  } catch { openSheet(errorHtml + '<button class="link" id="x">閉じる</button>'); $('#x').onclick = closeSheet; }
+}
+function drawQuiz() {
+  const u = cur, p = u.progress, done = u.level === 'best';
+  const pips = [0, 1, 2].map(i => `<div class="pip ${i < p ? 'on' : ''} ${i === justUnlocked ? 'new' : ''}">${i < p ? '🔓' : '🔒'}</div>`).join('');
+  openSheet(`<div class="top"><span class="sub sm">記憶のロック解除</span><button class="link" style="width:auto" id="x">閉じる</button></div>
+  <div class="center">${av(u, 1)}<div class="name" style="font-size:20px">${esc(u.name)}</div>${bioHtml(u)}</div><div class="pips">${pips}</div>
+  ${done ? `<div class="center"><div class="q">3つの鍵がすべて外れました。<br>${esc(u.name)}さんと親友になりました。</div><button class="btn best block" id="x2">完了</button></div>`
+  : !curQuizSet ? `<div class="sub sm center">${esc(u.name)}さんはまだ問題を設定していません。<br>思い出レターで気持ちを伝えてみましょう。</div>
+    <button class="btn block" id="help" style="margin-top:16px">思い出レターを書く</button>`
+  : `<div class="sub sm center">${u.level ? '現在：' + LV[u.level] + '（突破で親友に昇格）' : '2人だけが知る問題に答えてください'}</div>
+  <div class="q">問${p + 1}．${esc(curQuestion)}</div><input id="ans" placeholder="答えを入力" autocomplete="off"><div class="err" id="err"></div>
+  <button class="btn block" id="go">回答する</button><button class="link" id="help">問題が分からない・忘れた場合はこちら</button>`}`);
+  $('#x').onclick = closeSheet; if ($('#x2')) $('#x2').onclick = closeSheet;
+  if (done) return;
+  if ($('#help')) $('#help').onclick = drawLetter;
+  if (!curQuizSet) return;
+  const check = async () => {
+    const v = $('#ans').value; if (!v.trim()) return;
+    $('#go').disabled = true;
+    try {
+      const d = await api(`/quiz/${u.id}/answer`, { method: 'POST', body: { answer: v } });
+      if (d.correct) {
+        justUnlocked = u.progress;
+        u.progress = d.progress; u.level = d.level; curQuestion = d.question;
+        toast('鍵が外れました');
+        if (d.progress === 3) { celebrate(); loadMe(); }
+        drawQuiz();
+      } else {
+        $('#err').textContent = '答えが一致しません。もう一度入力してください。';
+        const i = $('#ans'); i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake');
+        $('#go').disabled = false;
+      }
+    } catch (e) {
+      $('#err').textContent = e.data?.error === 'cooldown'
+        ? `試行回数が上限に達しました。あと約${Math.ceil((e.data.retry_after_sec || 0) / 60)}分お待ちください。`
+        : '通信エラーが発生しました。もう一度お試しください。';
+      $('#go').disabled = false;
+    }
+  };
+  $('#go').onclick = check; $('#ans').onkeydown = e => e.key === 'Enter' && check(); $('#ans').focus();
+}
+function drawLetter() {
+  const u = cur;
+  openSheet(`<div class="top"><button class="link" style="width:auto" id="back">戻る</button><span></span></div>
+  <h1 style="font-size:26px;margin:4px 0 8px">思い出レター</h1>
+  <p class="sub">${esc(u.name)}さんに、2人しか知らない出来事を1通だけ送れます。内容が正しいと判断されれば、承認されます。送信は1回限りです。</p>
+  ${u.letter_sent ? '<div class="empty">送信済みです。返信をお待ちください。</div>'
+  : `<div style="margin:16px 0"><textarea id="lt" maxlength="400" placeholder="例：中2の文化祭の前日、二人で閉じ込められた体育館の舞台裏のこと…"></textarea></div><button class="btn block" id="send">送信する（1回限り）</button>`}`);
+  $('#back').onclick = drawQuiz;
+  if (!u.letter_sent) $('#send').onclick = async () => {
+    const text = $('#lt').value.trim();
+    if (text.length < 10) return toast('10文字以上で入力してください');
+    $('#send').disabled = true;
+    try {
+      await api('/letters', { method: 'POST', body: { to_id: u.id, body: text } });
+      u.letter_sent = true; toast('思い出レターを送信しました'); closeSheet();
+    } catch (e) {
+      toast(e.data?.error === 'already_sent' ? 'すでに送信済みです' : '送信できませんでした');
+      $('#send').disabled = false;
+    }
+  };
+}
+
+/* ===== タブ3：受信箱＋問題設定 ===== */
+function viewInbox() {
+  if (!inboxLoaded) return `<h1>受信箱</h1>${loadingHtml}`;
+  const L = letters.map(l => {
+    const u = l.from;
+    return `<div class="card" data-l="${l.id}"><div class="row">${av(u)}<div class="grow">${u
+      ? `<div class="name">${esc(u.name)}</div>`
+      : '<div class="name blur" style="filter:blur(8px)">・・・・</div>'}
+      <div class="sub sm">${l.status === 'pending' ? '差出人は未認証です' : l.status === 'skipped' ? '見送り済み' : '承認済み：' + LV[u?.level || l.approved_level]}</div></div></div>
+    <div class="letter">${esc(l.body)}</div>
+    ${l.status === 'pending' ? `<div class="acts"><button class="btn sec" data-a="skip">知らない</button><button class="btn sec" data-a="acq">知り合い</button><button class="btn sec" data-a="friend">友達</button><button class="btn best" data-a="best">親友</button></div>` : ''}</div>`;
+  }).join('');
+  return `<h1>受信箱</h1><h2>届いた思い出レター</h2>${L || '<div class="empty">まだレターは届いていません。</div>'}
+  <h2>あなたの問題設定（3段階）</h2><div class="card">${myQuiz.map((m, i) => `<label class="l">問${i + 1}　質問文</label><input data-q="${i}" data-f="q" value="${esc(m.q)}" placeholder="2人しか知らないことを質問">
+  <div style="height:6px"></div><label class="l">答え（表記ゆれは「,」区切りで複数可）</label><input data-q="${i}" data-f="a" value="${esc(m.a)}" placeholder="答え"><div style="height:16px"></div>`).join('')}
+  <button class="btn block" id="saveQ">保存する</button></div>`;
+}
+function bindInbox() {
+  if (!inboxLoaded) { loadInbox().then(() => { if (tab === 'inbox') render(); }); return; }
+  document.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
+    const id = b.closest('[data-l]').dataset.l, a = b.dataset.a;
+    document.querySelectorAll('[data-a]').forEach(x => x.disabled = true);
+    try {
+      const d = await api(`/letters/${id}/respond`, { method: 'POST', body: { action: a } });
+      if (a === 'skip') toast('見送りました');
+      else { if (a === 'best') celebrate(); toast(LV[d.level] + 'として承認しました'); }
+      await Promise.all([loadInbox(), loadMe()]);
+    } catch { toast('通信エラーが発生しました'); }
+    render();
+  });
+  document.querySelectorAll('[data-q]').forEach(i => i.oninput = () => { myQuiz[i.dataset.q][i.dataset.f] = i.value; });
+  $('#saveQ').onclick = async () => {
+    if (!myQuiz.every(m => m.q.trim() && m.a.trim())) return toast('3問すべての質問と答えを入力してください');
+    $('#saveQ').disabled = true;
+    try {
+      await api('/my-quiz', { method: 'PUT', body: { items: myQuiz } });
+      toast('問題を保存しました');
+    } catch { toast('保存できませんでした'); }
+    $('#saveQ').disabled = false;
+  };
+}
+
+/* ===== データ読み込み・起動 ===== */
+async function loadMe() {
+  const d = await api('/me');
+  me = d.profile; counts = d.counts; friends = d.friends;
+  return d;
+}
+async function loadInbox() {
+  const [inbox, quiz] = await Promise.all([api('/inbox'), api('/my-quiz')]);
+  letters = inbox.letters; pendingCount = inbox.pending_count; myQuiz = quiz.items;
+  inboxLoaded = true;
+}
+async function boot() {
+  if (!session) return viewAuth();
+  showGate(`<h1>Reunion</h1>${loadingHtml}`);
+  try {
+    const d = await loadMe();
+    if (!d.profile) return viewSetup(null);
+    loadInbox().then(() => { if (tab === 'inbox') render(); else render(); }).catch(() => {});
+    tab = 'profile'; showMain();
+  } catch {
+    saveSession(null); viewAuth();
+  }
+}
+boot();
+</script>
+</body>
+</html>
