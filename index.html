@@ -81,6 +81,11 @@ label.l{display:block;font-size:12.5px;color:var(--sub);margin:0 4px 4px}
 .reply{margin-bottom:12px;align-items:flex-start}
 .reply .av{width:36px;height:36px;font-size:15px}
 @media(prefers-reduced-motion:reduce){*{animation-duration:.01s!important;transition-duration:.01s!important}}
+.heart{display:inline-block;background:var(--fill);border-radius:99px;padding:2px 10px;font-size:12.5px;color:#e0245e;font-weight:600}
+.heart.full{background:linear-gradient(135deg,var(--gold),var(--gold2));color:#7a1f3d;box-shadow:0 0 12px rgba(255,190,20,.55)}
+.heartbtn{background:none;border:0;padding:4px;cursor:pointer}
+.lockedbox{background:var(--fill);border-radius:14px;padding:12px;margin-top:10px}
+.card.flash{outline:2px solid #e0245e;transition:outline .3s}
 </style>
 </head>
 <body>
@@ -99,20 +104,23 @@ const SUPABASE_URL = 'https://pjvzlclbnofemsnjpvqe.supabase.co';
 const SUPABASE_ANON_KEY = 'sb_publishable_M6xYyJNwlxPaIV6wLAzfkg_HMYNkkno';
 const API = SUPABASE_URL + '/functions/v1/api';
 
-const LV = { acq: '知り合い', friend: '友達', best: '親友' };
-let me = null, counts = { acq: 0, friend: 0, best: 0 }, friends = [];
-let letters = [], pendingCount = 0, inboxLoaded = false;
-let myQuiz = [{ q: '', a: '' }, { q: '', a: '' }, { q: '', a: '' }];
+let me = null, counts = { total: 0, full: 0 }, friends = [];
+let letters = [], submissions = [], postAnswers = [], pendingCount = 0, inboxLoaded = false;
+let myQuiz = [{ part: 'avatar', q: '' }, { part: 'bio', q: '' }];
+const PART = { avatar: 'アイコン', bio: '自己紹介' };
 
 /* ===== ユーティリティ ===== */
 const $ = s => document.querySelector(s);
 const esc = s => String(s ?? '').replace(/[&<>"']/g, c => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]));
-const blurOf = u => u.level === 'best' || u.level === 'me' ? 0 : u.level === 'friend' ? 3 : u.level === 'acq' ? 6 : [16, 10, 5, 0][u.progress || 0];
+const blurOf = u => (u.grant ?? 0) >= 60 ? 0 : u.connected ? 6 : 16;
 const av = (u, lg) => u && u.name
-  ? `<span class="avw ${u.level === 'best' ? 'gold' : ''}">${u.avatar_url
-      ? `<img class="av ${lg ? 'lg' : ''}" src="${esc(u.avatar_url)}" alt="" style="object-fit:cover;filter:blur(${u.level === 'best' || u.level === 'me' ? 0 : Math.min(blurOf(u), 6)}px)">`
+  ? `<span class="avw ${u.meter === 100 ? 'gold' : ''}">${u.avatar_url
+      ? `<img class="av ${lg ? 'lg' : ''}" src="${esc(u.avatar_url)}" alt="" style="object-fit:cover">`
       : `<div class="av ${lg ? 'lg' : ''}" style="--h:${u.hue};filter:blur(${blurOf(u)}px)">${esc(u.name[0])}</div>`}</span>`
   : `<span class="avw"><div class="av ${lg ? 'lg' : ''}" style="--h:0;background:var(--fill);color:var(--sub);filter:blur(16px)">？</div></span>`;
+const heart = u => u && u.connected
+  ? `<span class="heart ${u.meter === 100 ? 'full' : ''}" title="記憶シンクロ率">♥ ${u.meter}%</span>`
+  : '<span class="chip">未認証</span>';
 const timeAgo = iso => {
   const sec = (Date.now() - new Date(iso)) / 1000;
   if (sec < 60) return '今';
@@ -155,7 +163,7 @@ async function avatarVersions(file) {
   ctx.drawImage(small, 0, 0, 256, 256);
   return { clear, blur: blur.toDataURL('image/jpeg', .8) };
 }
-const chip = u => u.level === 'best' ? '<span class="chip best">親友</span>' : u.level ? `<span class="chip">${LV[u.level]}</span>` : '<span class="chip">未認証</span>';
+const chip = heart;
 const bioHtml = (u, style) => u.bio
   ? `<div class="sub sm" style="${style || ''}">${esc(u.bio)}</div>`
   : `<div class="sub sm blur" style="${style || ''}filter:blur(${Math.max(blurOf(u) * .5, 3)}px)">・・・・・・・・・・・・・・・・・・・・・・</div>`;
@@ -262,7 +270,7 @@ const HUES = [340, 28, 45, 100, 150, 200, 210, 265];
 function viewSetup(p) {
   const v = p || { name: '', kana: '', hometown: '', birth_year: '', school: '', tags: [], bio: '', hue: 210 };
   showGate(`<h1>${p ? 'プロフィール編集' : 'はじめまして'}</h1>
-  ${p ? `<div class="card"><div class="row">${av({ ...p, level: 'me' }, 1)}<div class="grow"><div class="name">アイコン写真</div><div class="sub sm">親友になるまではモザイクで表示されます</div></div>
+  ${p ? `<div class="card"><div class="row">${av({ ...p, grant: 100 }, 1)}<div class="grow"><div class="name">アイコン写真</div><div class="sub sm">シンクロ率60%になるまではモザイクで表示されます</div></div>
   <label class="btn sec" style="cursor:pointer">写真を選ぶ<input id="f_avatar" type="file" accept="image/*" hidden></label></div><div class="err" id="avatarErr"></div></div>` : ''}
   <div class="card form">
     <div class="full"><label class="l">名前</label><input id="f_name" value="${esc(v.name)}" placeholder="例：佐藤 ユウ"></div>
@@ -271,7 +279,7 @@ function viewSetup(p) {
     <div><label class="l">生まれ年</label><input id="f_birth" inputmode="numeric" value="${esc(v.birth_year ?? '')}" placeholder="1994"></div>
     <div class="full"><label class="l">学校/部活</label><input id="f_school" value="${esc(v.school)}" placeholder="名古屋市立北中学校 / 美術部"></div>
     <div class="full"><label class="l">趣味タグ（,区切り）</label><input id="f_tags" value="${esc((v.tags || []).join(','))}" placeholder="写真,コーヒー,散歩"></div>
-    <div class="full"><label class="l">自己紹介（親友になると読めます）</label><textarea id="f_bio" maxlength="500" placeholder="昔の友達と、もう一度ちゃんと話したくて始めました。">${esc(v.bio)}</textarea></div>
+    <div class="full"><label class="l">自己紹介（シンクロ率100%で読めます）</label><textarea id="f_bio" maxlength="500" placeholder="昔の友達と、もう一度ちゃんと話したくて始めました。">${esc(v.bio)}</textarea></div>
     <div class="full"><label class="l">アイコンの色</label><div class="row" id="f_hues">${HUES.map(h => `<button type="button" data-h="${h}" aria-label="色${h}" style="width:34px;height:34px;border-radius:50%;border:${h === v.hue ? '3px solid var(--acc)' : '0'};background:linear-gradient(135deg,hsl(${h} 80% 66%),hsl(${h + 40} 80% 52%))"></button>`).join('')}</div></div>
   </div>
   <div class="err" id="setupErr"></div>
@@ -317,9 +325,15 @@ let timeline = null;
 function postHtml(p) {
   const a = p.author || {};
   return `<article class="card post" data-post="${p.id}">
-    <div class="row">${av(a)}<div class="grow"><div class="name">${esc(a.name || '')} ${a.level && a.level !== 'best' ? chip(a) : ''}</div>
+    <div class="row">${av(a)}<div class="grow"><div class="name">${esc(a.name || '')} ${!p.mine ? heart(a) : ''}</div>
     <div class="sub sm">${timeAgo(p.created_at)}</div></div>
     ${p.mine ? '<button class="iconbtn" data-del aria-label="投稿を削除">🗑</button>' : ''}</div>
+    ${p.quiz && p.mine ? `<div class="sub sm">🔒 クイズ付き投稿「${esc(p.quiz.question)}」${p.quiz.pending_answers ? `・解答待ち ${p.quiz.pending_answers}件（受信箱）` : ''}</div>` : ''}
+    ${p.locked ? `<div class="lockedbox"><div class="q" style="margin:8px 0">🔒 ${esc(p.quiz.question)}</div>
+      ${p.quiz.my_status === 'pending' ? '<div class="sub sm">解答を送信済みです。承認されると読めます。</div>'
+      : `${p.quiz.my_status === 'rejected' ? '<div class="sub sm">前回の解答は承認されませんでした。もう一度どうぞ。</div>' : ''}
+      <div class="row"><input data-quiz-input maxlength="200" placeholder="答えを入力"><button class="btn" data-quiz-go>解答する</button></div>`}
+    </div>` : ''}
     ${p.body ? `<p class="postbody">${esc(p.body)}</p>` : ''}
     ${p.image_url ? `<img class="postimg" src="${esc(p.image_url)}" alt="">` : ''}
     <div class="postacts">
@@ -332,14 +346,16 @@ function postHtml(p) {
 function viewMemory() {
   const fr = friends;
   return `<h1>メモリー</h1>
-  <div class="card"><div class="row">${av({ ...me, level: 'me' }, 1)}<div class="grow"><div class="name" style="font-size:20px">${esc(me.name)}</div><div class="sub">${esc(me.bio)}</div></div>
+  <div class="card"><div class="row">${av({ ...me, grant: 100 }, 1)}<div class="grow"><div class="name" style="font-size:20px">${esc(me.name)}</div><div class="sub">${esc(me.bio)}</div></div>
   <button class="iconbtn" id="editProfile" aria-label="プロフィールを編集">✎</button></div>
   <dl class="meta"><dt>出身地</dt><dd>${esc(me.hometown)}</dd><dt>生まれ年</dt><dd>${me.birth_year ?? ''}年</dd><dt>学校/部活</dt><dd>${esc(me.school)}</dd></dl>
   <div class="tags">${(me.tags || []).map(t => `<span class="tag">${esc(t)}</span>`).join('')}</div></div>
-  <div class="stats"><div class="card stat"><b>${counts.acq}</b><span class="sub sm">知り合い</span></div><div class="card stat"><b>${counts.friend}</b><span class="sub sm">友達</span></div><div class="card stat best"><b>${counts.best}</b><span class="sub sm">親友</span></div></div>
+  <div class="card" style="text-align:center"><b>繋がり ${counts.total}人</b> <span class="sub sm">（100%シンクロ ${counts.full}人）</span></div>
   <div class="card composer">
     <textarea id="postBody" maxlength="280" placeholder="思い出を投稿しよう（つながった人に見えます）"></textarea>
     <div id="postPreview"></div>
+    <label class="l" style="margin-top:10px">クイズ付き投稿にする（任意・答えた人だけ読めます）</label>
+    <input id="postQuiz" maxlength="200" placeholder="例：あの夏、二人で食べたアイスの味は？">
     <div class="row" style="margin-top:10px">
       <label class="btn sec" style="cursor:pointer">📷 写真<input id="postPhoto" type="file" accept="image/*" hidden></label>
       <span class="sub sm grow" id="postCount">0 / 280</span>
@@ -350,7 +366,7 @@ function viewMemory() {
   <div id="timeline">${timeline === null ? loadingHtml
     : timeline.length ? timeline.map(postHtml).join('')
     : '<div class="empty">まだ投稿がありません。最初の思い出を投稿してみましょう。</div>'}</div>
-  <h2>友達</h2>${fr.map(u => `<div class="card row">${av(u)}<div class="grow"><div class="name">${esc(u.name)}</div><div class="sub sm">${esc(u.school)}</div></div>${chip(u)}</div>`).join('') || '<div class="empty">まだ友達がいません。「もしかして」から探してみましょう。</div>'}
+  <h2>繋がり</h2>${fr.map(u => `<div class="card row">${av(u)}<div class="grow"><div class="name">${esc(u.name)}</div><div class="sub sm">${esc(u.school)}</div></div><button class="heartbtn" data-sync="${u.id}" aria-label="未解答のクイズ投稿へ">${heart(u)}</button></div>`).join('') || '<div class="empty">まだ繋がりがありません。「もしかして」から探してみましょう。</div>'}
   <button class="link" id="logout">ログアウト</button>`;
 }
 function bindMemory() {
@@ -372,18 +388,34 @@ function bindMemory() {
     if (!body && !photoData) { $('#postErr').textContent = '本文か写真を入れてください。'; return; }
     $('#postGo').disabled = true;
     try {
-      const d = await api('/posts', { method: 'POST', body: { body, image: photoData } });
+      const d = await api('/posts', { method: 'POST', body: { body, image: photoData, quiz_question: $('#postQuiz').value.trim() } });
       timeline = [d.post, ...(timeline || [])];
       toast('投稿しました');
       render();
     } catch { $('#postErr').textContent = '投稿できませんでした。'; $('#postGo').disabled = false; }
   };
+  document.querySelectorAll('[data-sync]').forEach(b => b.onclick = () => {
+    const u = friends.find(f => f.id === b.dataset.sync);
+    const targetId = u?.pending_quiz_posts?.[0];
+    if (!targetId) return toast(u?.meter === 100 ? '100%シンクロ中です ♥' : '未解答のクイズ投稿はありません');
+    const card = document.querySelector(`[data-post="${targetId}"]`);
+    if (card) { card.scrollIntoView({ behavior: 'smooth', block: 'center' }); card.classList.add('flash'); setTimeout(() => card.classList.remove('flash'), 1600); }
+    else toast('タイムラインを読み込み直してください');
+  });
   const tl = $('#timeline');
   tl.onclick = async e => {
     const card = e.target.closest('[data-post]'); if (!card) return;
     const id = card.dataset.post;
     const post = (timeline || []).find(p => p.id === id);
-    if (e.target.closest('[data-like]')) {
+    if (e.target.closest('[data-quiz-go]')) {
+      const input = card.querySelector('[data-quiz-input]');
+      const answer = input.value.trim(); if (!answer) return;
+      try {
+        await api(`/posts/${id}/quiz-answer`, { method: 'POST', body: { answer } });
+        toast('解答を送信しました。承認されると読めます');
+        timeline = null; render();
+      } catch (err) { toast(err.data?.error === 'rate_limited' ? '解答・レターは1日3回までです' : '送信できませんでした'); }
+    } else if (e.target.closest('[data-like]')) {
       try {
         const d = await api(`/posts/${id}/like`, { method: 'POST', body: {} });
         if (post) { post.liked = d.liked; post.like_count = d.like_count; }
@@ -452,56 +484,44 @@ function bindSearch() {
 const openSheet = h => { $('#sheetBody').innerHTML = h; $('#sheet').hidden = false; };
 const closeSheet = () => { $('#sheet').hidden = true; render(); };
 $('#sheet').addEventListener('click', e => { if (e.target.id === 'sheet') closeSheet(); });
-let cur = null, curQuestion = null, curQuizSet = true, justUnlocked = -1;
+let cur = null, curQuestions = [], curSubmitted = false;
 async function openQuiz(id) {
-  justUnlocked = -1;
   openSheet(loadingHtml);
   try {
     const d = await api('/quiz/' + id);
-    cur = d.user; curQuestion = d.question; curQuizSet = d.quiz_set;
-    if (cur.level === 'best') { closeSheet(); return toast('すでに親友です'); }
+    cur = d.user; curQuestions = d.questions; curSubmitted = d.submitted;
     drawQuiz();
   } catch { openSheet(errorHtml + '<button class="link" id="x">閉じる</button>'); $('#x').onclick = closeSheet; }
 }
 function drawQuiz() {
-  const u = cur, p = u.progress, done = u.level === 'best';
-  const pips = [0, 1, 2].map(i => `<div class="pip ${i < p ? 'on' : ''} ${i === justUnlocked ? 'new' : ''}">${i < p ? '🔓' : '🔒'}</div>`).join('');
+  const u = cur;
   openSheet(`<div class="top"><span class="sub sm">記憶のロック解除</span><button class="link" style="width:auto" id="x">閉じる</button></div>
-  <div class="center">${av(u, 1)}<div class="name" style="font-size:20px">${esc(u.name)}</div>${bioHtml(u)}</div><div class="pips">${pips}</div>
-  ${done ? `<div class="center"><div class="q">3つの鍵がすべて外れました。<br>${esc(u.name)}さんと親友になりました。</div><button class="btn best block" id="x2">完了</button></div>`
-  : !curQuizSet ? `<div class="sub sm center">${esc(u.name)}さんはまだ問題を設定していません。<br>思い出レターで気持ちを伝えてみましょう。</div>
+  <div class="center">${av(u, 1)}<div class="name" style="font-size:20px">${esc(u.name)}</div>${heart(u)}${bioHtml(u)}</div>
+  ${curSubmitted ? '<div class="empty">解答を送信済みです。本人が確認して承認すると、モザイクが晴れます。</div>'
+  : !curQuestions.length ? `<div class="sub sm center" style="margin-top:16px">${esc(u.name)}さんはまだ問題を設定していません。<br>思い出レターで気持ちを伝えてみましょう。</div>
     <button class="btn block" id="help" style="margin-top:16px">思い出レターを書く</button>`
-  : `<div class="sub sm center">${u.level ? '現在：' + LV[u.level] + '（突破で親友に昇格）' : '2人だけが知る問題に答えてください'}</div>
-  <div class="q">問${p + 1}．${esc(curQuestion)}</div><input id="ans" placeholder="答えを入力" autocomplete="off"><div class="err" id="err"></div>
-  <button class="btn block" id="go">回答する</button><button class="link" id="help">問題が分からない・忘れた場合はこちら</button>`}`);
-  $('#x').onclick = closeSheet; if ($('#x2')) $('#x2').onclick = closeSheet;
-  if (done) return;
+  : `<div class="sub sm center" style="margin-top:12px">2人だけが知る問題に答えてください。解答は本人が目視で確認します。</div>
+  ${curQuestions.map((q, i) => `<div class="q">${PART[q.part] || ''}の問題．${esc(q.question)}</div><input data-ans="${q.part}" placeholder="答えを入力" autocomplete="off">`).join('')}
+  <div class="err" id="err"></div>
+  <button class="btn block" id="go">まとめて送信する</button><button class="link" id="help">問題が分からない・忘れた場合はこちら</button>`}`);
+  $('#x').onclick = closeSheet;
   if ($('#help')) $('#help').onclick = drawLetter;
-  if (!curQuizSet) return;
-  const check = async () => {
-    const v = $('#ans').value; if (!v.trim()) return;
+  if ($('#go')) $('#go').onclick = async () => {
+    const answers = curQuestions.map(q => ({ part: q.part, answer: document.querySelector(`[data-ans="${q.part}"]`).value.trim() }));
+    if (answers.some(a => !a.answer)) { $('#err').textContent = 'すべての問題に答えてください。'; return; }
     $('#go').disabled = true;
     try {
-      const d = await api(`/quiz/${u.id}/answer`, { method: 'POST', body: { answer: v } });
-      if (d.correct) {
-        justUnlocked = u.progress;
-        u.progress = d.progress; u.level = d.level; curQuestion = d.question;
-        toast('鍵が外れました');
-        if (d.progress === 3) { celebrate(); loadMe(); }
-        drawQuiz();
-      } else {
-        $('#err').textContent = '答えが一致しません。もう一度入力してください。';
-        const i = $('#ans'); i.classList.remove('shake'); void i.offsetWidth; i.classList.add('shake');
-        $('#go').disabled = false;
-      }
+      await api(`/quiz/${u.id}/submit`, { method: 'POST', body: { answers } });
+      curSubmitted = true;
+      toast('解答を送信しました');
+      drawQuiz();
     } catch (e) {
-      $('#err').textContent = e.data?.error === 'cooldown'
-        ? `試行回数が上限に達しました。あと約${Math.ceil((e.data.retry_after_sec || 0) / 60)}分お待ちください。`
-        : '通信エラーが発生しました。もう一度お試しください。';
+      $('#err').textContent = e.data?.error === 'rate_limited' ? '解答・レターは1日3回までです。明日またどうぞ。'
+        : e.data?.error === 'already_pending' ? 'すでに送信済みです。承認をお待ちください。'
+        : '送信できませんでした。もう一度お試しください。';
       $('#go').disabled = false;
     }
   };
-  $('#go').onclick = check; $('#ans').onkeydown = e => e.key === 'Enter' && check(); $('#ans').focus();
 }
 function drawLetter() {
   const u = cur;
@@ -519,45 +539,59 @@ function drawLetter() {
       await api('/letters', { method: 'POST', body: { to_id: u.id, body: text } });
       u.letter_sent = true; toast('思い出レターを送信しました'); closeSheet();
     } catch (e) {
-      toast(e.data?.error === 'already_sent' ? 'すでに送信済みです' : '送信できませんでした');
+      toast(e.data?.error === 'already_sent' ? 'すでに送信済みです'
+        : e.data?.error === 'rate_limited' ? '解答・レターは1日3回までです' : '送信できませんでした');
       $('#send').disabled = false;
     }
   };
 }
 
 /* ===== タブ3：受信箱＋問題設定 ===== */
+const grantBtns = kind => `<div class="acts"><button class="btn sec" data-kind="${kind}" data-a="skip">知らない</button><button class="btn sec" data-kind="${kind}" data-a="30">30%</button><button class="btn sec" data-kind="${kind}" data-a="60">60%</button><button class="btn best" data-kind="${kind}" data-a="100">100%</button></div>`;
+const senderHead = (u, status) => `<div class="row">${av(u)}<div class="grow">${u
+  ? `<div class="name">${esc(u.name)}</div>`
+  : '<div class="name blur" style="filter:blur(8px)">・・・・</div>'}
+  <div class="sub sm">${status === 'pending' ? '差出人は未認証です' : status === 'skipped' ? '見送り済み' : '承認済み'}</div></div>${u ? heart(u) : ''}</div>`;
 function viewInbox() {
   if (!inboxLoaded) return `<h1>受信箱</h1>${loadingHtml}`;
-  const L = letters.map(l => {
-    const u = l.from;
-    return `<div class="card" data-l="${l.id}"><div class="row">${av(u)}<div class="grow">${u
-      ? `<div class="name">${esc(u.name)}</div>`
-      : '<div class="name blur" style="filter:blur(8px)">・・・・</div>'}
-      <div class="sub sm">${l.status === 'pending' ? '差出人は未認証です' : l.status === 'skipped' ? '見送り済み' : '承認済み：' + LV[u?.level || l.approved_level]}</div></div></div>
+  const S = submissions.map(x => `<div class="card" data-id="${x.id}">${senderHead(x.from, x.status)}
+    ${x.answers.map(a => `<div class="letter"><div class="sub sm">${PART[a.part] || ''}の問題：${esc(a.question)}</div>${esc(a.answer)}</div>`).join('')}
+    ${x.status === 'pending' ? grantBtns('submissions') : ''}</div>`).join('');
+  const L = letters.map(l => `<div class="card" data-id="${l.id}">${senderHead(l.from, l.status)}
     <div class="letter">${esc(l.body)}</div>
-    ${l.status === 'pending' ? `<div class="acts"><button class="btn sec" data-a="skip">知らない</button><button class="btn sec" data-a="acq">知り合い</button><button class="btn sec" data-a="friend">友達</button><button class="btn best" data-a="best">親友</button></div>` : ''}</div>`;
-  }).join('');
-  return `<h1>受信箱</h1><h2>届いた思い出レター</h2>${L || '<div class="empty">まだレターは届いていません。</div>'}
-  <h2>あなたの問題設定（3段階）</h2><div class="card">${myQuiz.map((m, i) => `<label class="l">問${i + 1}　質問文</label><input data-q="${i}" data-f="q" value="${esc(m.q)}" placeholder="2人しか知らないことを質問">
-  <div style="height:6px"></div><label class="l">答え（表記ゆれは「,」区切りで複数可）</label><input data-q="${i}" data-f="a" value="${esc(m.a)}" placeholder="答え"><div style="height:16px"></div>`).join('')}
+    ${l.status === 'pending' ? grantBtns('letters') : ''}</div>`).join('');
+  const P = postAnswers.map(a => `<div class="card" data-id="${a.id}">${senderHead(a.from, a.status)}
+    <div class="letter"><div class="sub sm">クイズ投稿：${esc(a.question)}</div>${esc(a.answer)}</div>
+    ${a.status === 'pending' ? `<div class="acts"><button class="btn sec" data-kind="post-answers" data-a="reject">承認しない</button><button class="btn best" data-kind="post-answers" data-a="approve">承認する</button></div>` : ''}</div>`).join('');
+  return `<h1>受信箱</h1>
+  <h2>届いたクイズ解答</h2>${S || '<div class="empty">まだ解答は届いていません。</div>'}
+  <h2>届いた思い出レター</h2>${L || '<div class="empty">まだレターは届いていません。</div>'}
+  <h2>クイズ投稿への解答</h2>${P || '<div class="empty">まだ解答は届いていません。</div>'}
+  <h2>あなたの問題設定</h2><div class="card">
+  <p class="sub sm" style="margin-bottom:12px">プロフィールのパーツごとに問題を設定できます。解答はあなたが目視で確認し、公開範囲（30%／60%／100%）を選んで承認します。空欄のパーツは問題なしになります。</p>
+  ${myQuiz.map(m => `<label class="l">${PART[m.part]}の問題</label><input data-part="${m.part}" value="${esc(m.q)}" placeholder="2人しか知らないことを質問"><div style="height:14px"></div>`).join('')}
   <button class="btn block" id="saveQ">保存する</button></div>`;
 }
 function bindInbox() {
   if (!inboxLoaded) { loadInbox().then(() => { if (tab === 'inbox') render(); }); return; }
   document.querySelectorAll('[data-a]').forEach(b => b.onclick = async () => {
-    const id = b.closest('[data-l]').dataset.l, a = b.dataset.a;
+    const id = b.closest('[data-id]').dataset.id, a = b.dataset.a, kind = b.dataset.kind;
     document.querySelectorAll('[data-a]').forEach(x => x.disabled = true);
     try {
-      const d = await api(`/letters/${id}/respond`, { method: 'POST', body: { action: a } });
-      if (a === 'skip') toast('見送りました');
-      else { if (a === 'best') celebrate(); toast(LV[d.level] + 'として承認しました'); }
+      const body = kind === 'post-answers' ? { action: a }
+        : a === 'skip' ? { action: 'skip' } : { grant: +a };
+      await api(`/${kind}/${id}/respond`, { method: 'POST', body });
+      if (a === 'skip' || a === 'reject') toast('見送りました');
+      else { if (a === '100' || a === 'approve') celebrate(); toast('承認しました'); }
       await Promise.all([loadInbox(), loadMe()]);
+      timeline = null;
     } catch { toast('通信エラーが発生しました'); }
     render();
   });
-  document.querySelectorAll('[data-q]').forEach(i => i.oninput = () => { myQuiz[i.dataset.q][i.dataset.f] = i.value; });
+  document.querySelectorAll('[data-part]').forEach(i => i.oninput = () => {
+    myQuiz.find(m => m.part === i.dataset.part).q = i.value;
+  });
   $('#saveQ').onclick = async () => {
-    if (!myQuiz.every(m => m.q.trim() && m.a.trim())) return toast('3問すべての質問と答えを入力してください');
     $('#saveQ').disabled = true;
     try {
       await api('/my-quiz', { method: 'PUT', body: { items: myQuiz } });
@@ -575,7 +609,7 @@ async function loadMe() {
 }
 async function loadInbox() {
   const [inbox, quiz] = await Promise.all([api('/inbox'), api('/my-quiz')]);
-  letters = inbox.letters; pendingCount = inbox.pending_count; myQuiz = quiz.items;
+  letters = inbox.letters; submissions = inbox.submissions; postAnswers = inbox.post_answers; pendingCount = inbox.pending_count; myQuiz = quiz.items;
   inboxLoaded = true;
 }
 async function boot() {
@@ -591,6 +625,7 @@ async function boot() {
   }
 }
 boot();
+
 </script>
 </body>
 </html>
